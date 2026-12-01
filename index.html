@@ -91,7 +91,7 @@ const U=s=>/[A-Z]/.test(s)&&!/[a-z]/.test(s)?" uc":"";
 const wt={},dirty=new Set(),qu=[];let fl=0;
 const api=async o=>(await fetch(API_URL,{method:"POST",body:JSON.stringify({...o,pin:ME.pin})})).json();
 let LASTERR="",LASTMSG="";
-const apiGet=async q=>{const r=await fetch(API_URL+"?"+new URLSearchParams({...q,pin:ME.pin}));const x=await r.text();try{return JSON.parse(x)}catch(e){const er=new Error("html");er.code="html";throw er}};
+const apiGet=async q=>{const r=await fetch(API_URL+"?"+new URLSearchParams({...q,pin:ME.pin,_t:Date.now()}),{cache:"no-store"});const x=await r.text();try{return JSON.parse(x)}catch(e){const er=new Error("html");er.code="html";throw er}};
 function put(k,v,now){setv(k,v);if("mt".includes(typ(k))){if(v)S.by[k]={u:ME.name,at:Date.now()};else delete S.by[k]}stat();
  if(!(DB&&FID)){persist();return}
  dirty.add(k);clearTimeout(wt[k]);
@@ -136,7 +136,7 @@ addEventListener("resize",fit);
 // persentase: hanya checklist yang sudah ada paraf mekanik yang ikut dihitung
 function calc(){const r={};let tot=0,done=0;for(const id in CHK){const c=CHK[id],n=c.items.length;let s=0;for(let i=0;i<n;i++)if(S.s[c.pre+"m"+i])s++;r[id]={n,s,on:s>0};if(s>0){tot+=n;done+=s}}return{r,tot,done,pct:tot?Math.round(done*100/tot):0}}
 function stat(){const x=calc(),t=Object.keys(CHK).map(id=>{const c=CHK[id],q=x.r[id];return `${c.tab}: ${q.s}/${q.n} (${Math.round(q.s*100/q.n)}%)${q.on?"":" belum dihitung"}`});
- $("pt").textContent=x.pct+"%";$("pbf").style.width=x.pct+"%";$("pd").textContent="Paraf mekanik – "+t.join(" · ")+(x.tot?` → total ${x.done}/${x.tot}`:" → belum ada paraf");$("st").textContent=DB?"Bersama":"Lokal"}
+ $("pt").textContent=x.pct+"%";$("pbf").style.width=x.pct+"%";$("pd").textContent="Paraf mekanik – "+t.join(" · ")+(x.tot?` → total ${x.done}/${x.tot}`:" → belum ada paraf");const fo=forms.find(f=>f.id==FID);$("st").textContent=DB?("Lembar: "+(fo?fo.name:"-")+(lastSync?" · sinkron "+new Date(lastSync).toLocaleTimeString("id-ID"):"")):"Lokal"}
 function toast(t,ms=2400){const e=$("ts");e.textContent=t;e.style.display="block";clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.display="none",ms)}
 $("pages").addEventListener("input",e=>{const t=e.target,k=t.dataset.key;if(!k)return;if(typ(k)=="f"){put(k,t.value);t.className=U(t.value).trim()}else put(k,t.innerText.replace(/\n+$/,""))});
 $("pages").addEventListener("focusout",e=>{if(e.target.classList.contains("kt")&&overflow())build()});
@@ -170,14 +170,14 @@ async function pdf(all){const btn=all?$("bA"):$("bP"),lab=btn.textContent,keep=A
  }catch(e){done();toast("Gagal membuat PDF. Coba tombol Cetak",4500)}}
 $("bP").onclick=()=>pdf(false);$("bA").onclick=()=>pdf(true);
 // ===== mode bersama (Google Apps Script) =====
-let since=0;
+let since=0,lastSync=0;
 function fillList(){const s=$("fl");s.innerHTML=forms.map(f=>`<option value="${esc(f.id)}">${esc(f.name||f.id)}</option>`).join("");if(FID)s.value=FID}
 async function openForm(id){if(!DB||!forms.find(f=>f.id==id))return;FID=id;sel=true;since=0;built=false;dirty.clear();
  try{location.hash=id;localStorage.setItem(KEY+"_f",id)}catch(e){}
  S={f:{},k:{},s:{},by:{}};$("fl").value=id;$("pages").innerHTML='<div class="em">Memuat lembar…</div>';await poll()}
 async function poll(){if(!FID||document.hidden&&built)return;const id=FID;
  try{const r=await apiGet({action:"cells",form:id,since});if(id!=FID)return;if(r.error)return relogin();
-  r.rows.forEach(applyRow);since=Math.max(since,r.max||0);if(!built){built=true;build()}}
+  r.rows.forEach(applyRow);since=Math.max(since,r.max||0);lastSync=Date.now();if(!built){built=true;build()}stat()}
  catch(e){if(!built)$("pages").innerHTML='<div class="em">Gagal terhubung ke server.<br>Periksa internet atau URL Apps Script.</div>'}}
 async function loadForms(){try{const r=await apiGet({action:"forms"});if(r.error)return relogin();forms=(r.forms||[]).map(f=>({...f,id:String(f.id),name:String(f.name==null?"":f.name)}));fillList();
  if(pend&&forms.find(f=>f.id==pend)){const p=pend;pend=null;openForm(p)}else if(!sel)autoOpen();return true}catch(e){LASTERR=e.code||(/fetch|network|load failed/i.test(String(e.message))?"net":"app");LASTMSG=String(e.message);if(!DB||!built)return;toast("Koneksi ke server bermasalah",3500)}}
@@ -202,9 +202,10 @@ $("bL").onclick=async()=>{const n=$("un").value.trim(),p=$("pn").value;if(!n||!p
  $("bL").disabled=true;const ok=await enter(n,p);$("bL").disabled=false;
  if(ok){if(inp)try{localStorage.setItem(KEY+"_api",API_URL)}catch(e){}}else{const U0=API_URL;if(inp)API_URL="";const M={app:"Terjadi kesalahan di aplikasi: "+LASTMSG,cors:"Google membalas, tetapi bukan dengan data. Kemungkinan: akses deployment belum Siapa saja, fungsi setup belum diizinkan, atau URL bukan URL deployment. Buka URL + ?action=ping di tab Penyamaran untuk melihat pesan aslinya",pin:"PIN salah. Samakan dengan baris const PIN di Code.gs (huruf besar/kecil berpengaruh) dan buat Deployment versi baru jika PIN baru diubah",html:"Server membalas halaman login/error. Pastikan Deployment: Yang memiliki akses = Siapa saja, dan URL berakhiran /exec",net:"Server tidak terjangkau. Cek internet dan URL/ID deployment"};let m=M[LASTERR]||M.net;if((LASTERR||"net")=="net"){try{await fetch(U0+"?action=ping",{mode:"no-cors"});m=M.cors}catch(e){}}toast(m,14000)}};
 $("bLoc").onclick=()=>startLocal();
-$("bK").onclick=async()=>{if(location.protocol=="file:")return toast("Unggah dulu ke GitHub Pages, baru link bisa dibagikan",5000);
- const m=API_URL.match(/\/s\/([^/]+)\/exec/),link=location.origin+location.pathname+"?s="+(m?m[1]:API_URL);
- try{await navigator.clipboard.writeText(link);toast("Link disalin. Tempel di WhatsApp",4000)}catch(e){prompt("Salin link ini lalu bagikan:",link)}};
+$("bK").onclick=async()=>{if(location.protocol=="file:")return toast("Unggah dulu (GitHub Pages atau Apps Script), baru link bisa dibagikan",5000);
+ const GAS=/googleusercontent\.com$/.test(location.hostname),m=API_URL.match(/\/s\/([^/]+)\/exec/),
+  link=GAS?API_URL:location.origin+location.pathname+"?s="+(m?m[1]:API_URL)+(FID?"#"+FID:"");
+ try{await navigator.clipboard.writeText(link);toast(GAS?"Link disalin. Semua personel membuka link ini, lalu pilih lembar yang sama":"Link disalin (sudah memuat lembar ini)",5000)}catch(e){prompt("Salin link ini lalu bagikan:",link)}};
 $("bO").onclick=()=>{try{localStorage.removeItem(KEY+"_me")}catch(e){}location.hash="";location.reload()};
 setInterval(()=>{if(DB)poll()},4000);setInterval(()=>{if(DB&&!document.hidden)loadForms()},15000);
 async function init(){$("ro").value=role;
