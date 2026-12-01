@@ -58,7 +58,7 @@ body.cap .pf:empty::after{content:""}body.cap ::placeholder{color:transparent}
 <div id="pg"><b id="pt">0%</b><div id="pb"><i id="pbf"></i></div><span id="pd"></span></div>
 <div id="tabs"><button class="tab on" data-c="a">PI 25</button><button class="tab" data-c="b">300</button></div>
 <div id="lg"><input id="us" placeholder="URL server (berakhiran /exec)"><input id="un" placeholder="Nama Anda"><input id="pn" type="password" placeholder="PIN"><button class="p" id="bL">Masuk</button><button id="bLoc">Coba tanpa server</button></div>
-<div id="fm"><select id="fl"></select><input id="fn" placeholder="Nama lembar baru, mis. PK-xxx 25 Jam"><button id="bN">Buat lembar</button><button id="bO">Keluar</button></div>
+<div id="fm"><select id="fl"></select><input id="fn" placeholder="Nama lembar baru, mis. PK-xxx 25 Jam"><button id="bN">Buat lembar</button><button id="bK">Salin link bagikan</button><button id="bO">Keluar</button></div>
 <select id="ro"><option value="">Peran: Mekanik &amp; TI</option><option value="m">Peran: Mekanik</option><option value="t">Peran: TI</option></select>
 
 <button class="p" id="bP">Unduh PDF A4</button><button id="bA">PDF PI 25 + 300</button><button id="bC">Cetak</button><button id="bR">Reset</button>
@@ -197,14 +197,17 @@ async function enter(n,p,quiet){ME={name:n,pin:p};DB=true;const ok=await loadFor
  try{localStorage.setItem(KEY+"_me",JSON.stringify({n,p}))}catch(e){}
  $("lg").style.display="none";$("fm").style.display="flex";$("bR").style.display="none";stat();return true}
 $("bL").onclick=async()=>{const n=$("un").value.trim(),p=$("pn").value;if(!n||!p)return toast("Isi nama dan PIN");
- let inp=false;if(isPh(API_URL)){const u=$("us").value.trim();if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast("URL server harus berakhiran /exec");API_URL=u;inp=true}
+ let inp=false;if(isPh(API_URL)){let u=$("us").value.trim();if(/^[\w-]{20,}$/.test(u))u="https://script.google.com/macros/s/"+u+"/exec";if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast("URL server harus berakhiran /exec");API_URL=u;inp=true}
  $("bL").disabled=true;const ok=await enter(n,p);$("bL").disabled=false;
  if(ok){if(inp)try{localStorage.setItem(KEY+"_api",API_URL)}catch(e){}}else{if(inp)API_URL="";toast("PIN/URL salah atau server tidak terjangkau",3500)}};
 $("bLoc").onclick=()=>startLocal();
+$("bK").onclick=async()=>{if(location.protocol=="file:")return toast("Unggah dulu ke GitHub Pages, baru link bisa dibagikan",5000);
+ const m=API_URL.match(/\/s\/([^/]+)\/exec/),link=location.origin+location.pathname+"?s="+(m?m[1]:API_URL);
+ try{await navigator.clipboard.writeText(link);toast("Link disalin. Tempel di WhatsApp",4000)}catch(e){prompt("Salin link ini lalu bagikan:",link)}};
 $("bO").onclick=()=>{try{localStorage.removeItem(KEY+"_me")}catch(e){}location.hash="";location.reload()};
 setInterval(()=>{if(DB)poll()},4000);setInterval(()=>{if(DB&&!document.hidden)loadForms()},15000);
 async function init(){$("ro").value=role;
- try{const q=new URLSearchParams(location.search).get("s");if(q){localStorage.setItem(KEY+"_api",q);history.replaceState(null,"",location.pathname+location.hash)}const s=localStorage.getItem(KEY+"_api");if(s&&isPh(API_URL))API_URL=s}catch(e){}
+ try{let q=new URLSearchParams(location.search).get("s");if(q){q=q.trim();if(!/^https?:/.test(q))q="https://script.google.com/macros/s/"+q+"/exec";localStorage.setItem(KEY+"_api",q);history.replaceState(null,"",location.pathname+location.hash)}const s=localStorage.getItem(KEY+"_api");if(s&&isPh(API_URL))API_URL=s}catch(e){}
  if(isPh(API_URL))return showLogin();
  let m={};try{m=JSON.parse(localStorage.getItem(KEY+"_me")||"{}")}catch(e){}
  if(m.n&&m.p){$("pages").innerHTML='<div class="em">Menghubungkan…</div>';if(await enter(m.n,m.p,true))return}
