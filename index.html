@@ -90,7 +90,8 @@ const tip=k=>{const b=S.by[k];return b?((b.u||"")+" · "+new Date(b.at).toLocale
 const U=s=>/[A-Z]/.test(s)&&!/[a-z]/.test(s)?" uc":"";
 const wt={},dirty=new Set(),qu=[];let fl=0;
 const api=async o=>(await fetch(API_URL,{method:"POST",body:JSON.stringify({...o,pin:ME.pin})})).json();
-const apiGet=async q=>(await fetch(API_URL+"?"+new URLSearchParams({...q,pin:ME.pin}))).json();
+let LASTERR="";
+const apiGet=async q=>{const r=await fetch(API_URL+"?"+new URLSearchParams({...q,pin:ME.pin}));const x=await r.text();try{return JSON.parse(x)}catch(e){const er=new Error("html");er.code="html";throw er}};
 function put(k,v,now){setv(k,v);if("mt".includes(typ(k))){if(v)S.by[k]={u:ME.name,at:Date.now()};else delete S.by[k]}stat();
  if(!(DB&&FID)){persist();return}
  dirty.add(k);clearTimeout(wt[k]);
@@ -179,7 +180,7 @@ async function poll(){if(!FID||document.hidden&&built)return;const id=FID;
   r.rows.forEach(applyRow);since=Math.max(since,r.max||0);if(!built){built=true;build()}}
  catch(e){if(!built)$("pages").innerHTML='<div class="em">Gagal terhubung ke server.<br>Periksa internet atau URL Apps Script.</div>'}}
 async function loadForms(){try{const r=await apiGet({action:"forms"});if(r.error)return relogin();forms=r.forms||[];fillList();
- if(pend&&forms.find(f=>f.id==pend)){const p=pend;pend=null;openForm(p)}else if(!sel)autoOpen();return true}catch(e){toast("Koneksi ke server bermasalah",3500)}}
+ if(pend&&forms.find(f=>f.id==pend)){const p=pend;pend=null;openForm(p)}else if(!sel)autoOpen();return true}catch(e){LASTERR=e.code||"net";if(!DB||!built)return;toast("Koneksi ke server bermasalah",3500)}}
 function autoOpen(){let id=location.hash.slice(1),l="";try{l=localStorage.getItem(KEY+"_f")||""}catch(e){}
  id=[id,l,forms[0]&&forms[0].id].find(x=>x&&forms.find(f=>f.id==x));
  if(id)openForm(id);else $("pages").innerHTML='<div class="em">Belum ada lembar inspeksi.<br>Ketik nama lembar di atas lalu tekan <b>Buat lembar</b>.</div>'}
@@ -191,7 +192,7 @@ function startLocal(){DB=false;$("lg").style.display="none";$("fm").style.displa
 const isPh=u=>!u||u.startsWith("PASTE");
 function showLogin(){DB=false;$("us").style.display=isPh(API_URL)?"block":"none";$("bLoc").style.display=isPh(API_URL)?"":"none";$("fm").style.display="none";$("lg").style.display="flex";$("bR").style.display="none";$("pages").innerHTML='<div class="em">Masukkan nama dan PIN untuk membuka lembar bersama.</div>';
  try{const m=JSON.parse(localStorage.getItem(KEY+"_me")||"{}");if(!$("un").value)$("un").value=m.n||ME.name||""}catch(e){}}
-function relogin(){try{localStorage.setItem(KEY+"_me",JSON.stringify({n:ME.name}))}catch(e){}showLogin();toast("PIN salah atau sesi berakhir",3500)}
+function relogin(){LASTERR="pin";try{localStorage.setItem(KEY+"_me",JSON.stringify({n:ME.name}))}catch(e){}showLogin();toast("PIN salah atau sesi berakhir",3500)}
 async function enter(n,p,quiet){ME={name:n,pin:p};DB=true;const ok=await loadForms();
  if(!ok){if(!quiet)DB=false;return false}
  try{localStorage.setItem(KEY+"_me",JSON.stringify({n,p}))}catch(e){}
@@ -199,7 +200,7 @@ async function enter(n,p,quiet){ME={name:n,pin:p};DB=true;const ok=await loadFor
 $("bL").onclick=async()=>{const n=$("un").value.trim(),p=$("pn").value;if(!n||!p)return toast("Isi nama dan PIN");
  let inp=false;if(isPh(API_URL)){let u=$("us").value.trim();if(/^[\w-]{20,}$/.test(u))u="https://script.google.com/macros/s/"+u+"/exec";if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast("URL server harus berakhiran /exec");API_URL=u;inp=true}
  $("bL").disabled=true;const ok=await enter(n,p);$("bL").disabled=false;
- if(ok){if(inp)try{localStorage.setItem(KEY+"_api",API_URL)}catch(e){}}else{if(inp)API_URL="";toast("PIN/URL salah atau server tidak terjangkau",3500)}};
+ if(ok){if(inp)try{localStorage.setItem(KEY+"_api",API_URL)}catch(e){}}else{if(inp)API_URL="";const M={pin:"PIN salah. Samakan dengan baris const PIN di Code.gs (huruf besar/kecil berpengaruh) dan buat Deployment versi baru jika PIN baru diubah",html:"Server membalas halaman login/error. Pastikan Deployment: Yang memiliki akses = Siapa saja, dan URL berakhiran /exec",net:"Server tidak terjangkau. Cek internet dan URL/ID deployment"};toast(M[LASTERR]||M.net,9000)}};
 $("bLoc").onclick=()=>startLocal();
 $("bK").onclick=async()=>{if(location.protocol=="file:")return toast("Unggah dulu ke GitHub Pages, baru link bisa dibagikan",5000);
  const m=API_URL.match(/\/s\/([^/]+)\/exec/),link=location.origin+location.pathname+"?s="+(m?m[1]:API_URL);
