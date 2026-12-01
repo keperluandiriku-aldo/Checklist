@@ -77,7 +77,7 @@ const CHK={a:{id:"a",pre:"",tab:"PI 25",kode:"PI25",title:["LEMBAR INSPEKSI PESA
 let ACT="a";const C=()=>CHK[ACT];
 const KEY="bell412_pi25_v2",$=id=>document.getElementById(id);
 const E=(t,c,h)=>{const e=document.createElement(t);if(c)e.className=c;if(h!=null)e.innerHTML=h;return e};
-const esc=s=>s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+const esc=s=>String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;");
 const BR='<svg class="br" viewBox="0 0 10 100" preserveAspectRatio="none"><path d="M0 1Q5 1 5 12V38Q5 50 10 50Q5 50 5 62V88Q5 99 0 99" fill="none" stroke="#000" stroke-width="1.3" vector-effect="non-scaling-stroke"/></svg>';
 let S={f:{},k:{},s:{},by:{}},role="",DB=false,ME={name:"",pin:""},FID=null,built=false,forms=[],pend=null,sel=false,rb,armed=null;
 try{const r=JSON.parse(localStorage.getItem(KEY)||"{}");role=r.role||"";if(r.S)S=Object.assign(S,r.S);if(CHK[localStorage.getItem(KEY+"_t")])ACT=localStorage.getItem(KEY+"_t")}catch(e){}
@@ -90,7 +90,7 @@ const tip=k=>{const b=S.by[k];return b?((b.u||"")+" · "+new Date(b.at).toLocale
 const U=s=>/[A-Z]/.test(s)&&!/[a-z]/.test(s)?" uc":"";
 const wt={},dirty=new Set(),qu=[];let fl=0;
 const api=async o=>(await fetch(API_URL,{method:"POST",body:JSON.stringify({...o,pin:ME.pin})})).json();
-let LASTERR="";
+let LASTERR="",LASTMSG="";
 const apiGet=async q=>{const r=await fetch(API_URL+"?"+new URLSearchParams({...q,pin:ME.pin}));const x=await r.text();try{return JSON.parse(x)}catch(e){const er=new Error("html");er.code="html";throw er}};
 function put(k,v,now){setv(k,v);if("mt".includes(typ(k))){if(v)S.by[k]={u:ME.name,at:Date.now()};else delete S.by[k]}stat();
  if(!(DB&&FID)){persist();return}
@@ -179,8 +179,8 @@ async function poll(){if(!FID||document.hidden&&built)return;const id=FID;
  try{const r=await apiGet({action:"cells",form:id,since});if(id!=FID)return;if(r.error)return relogin();
   r.rows.forEach(applyRow);since=Math.max(since,r.max||0);if(!built){built=true;build()}}
  catch(e){if(!built)$("pages").innerHTML='<div class="em">Gagal terhubung ke server.<br>Periksa internet atau URL Apps Script.</div>'}}
-async function loadForms(){try{const r=await apiGet({action:"forms"});if(r.error)return relogin();forms=r.forms||[];fillList();
- if(pend&&forms.find(f=>f.id==pend)){const p=pend;pend=null;openForm(p)}else if(!sel)autoOpen();return true}catch(e){LASTERR=e.code||"net";if(!DB||!built)return;toast("Koneksi ke server bermasalah",3500)}}
+async function loadForms(){try{const r=await apiGet({action:"forms"});if(r.error)return relogin();forms=(r.forms||[]).map(f=>({...f,id:String(f.id),name:String(f.name==null?"":f.name)}));fillList();
+ if(pend&&forms.find(f=>f.id==pend)){const p=pend;pend=null;openForm(p)}else if(!sel)autoOpen();return true}catch(e){LASTERR=e.code||(/fetch|network|load failed/i.test(String(e.message))?"net":"app");LASTMSG=String(e.message);if(!DB||!built)return;toast("Koneksi ke server bermasalah",3500)}}
 function autoOpen(){let id=location.hash.slice(1),l="";try{l=localStorage.getItem(KEY+"_f")||""}catch(e){}
  id=[id,l,forms[0]&&forms[0].id].find(x=>x&&forms.find(f=>f.id==x));
  if(id)openForm(id);else $("pages").innerHTML='<div class="em">Belum ada lembar inspeksi.<br>Ketik nama lembar di atas lalu tekan <b>Buat lembar</b>.</div>'}
@@ -200,7 +200,7 @@ async function enter(n,p,quiet){ME={name:n,pin:p};DB=true;const ok=await loadFor
 $("bL").onclick=async()=>{const n=$("un").value.trim(),p=$("pn").value;if(!n||!p)return toast("Isi nama dan PIN");
  let inp=false;if(isPh(API_URL)){let u=$("us").value.trim();if(/^[\w-]{20,}$/.test(u))u="https://script.google.com/macros/s/"+u+"/exec";if(!/^https:\/\/script\.google\.com\/.+\/exec$/.test(u))return toast("URL server harus berakhiran /exec");API_URL=u;inp=true}
  $("bL").disabled=true;const ok=await enter(n,p);$("bL").disabled=false;
- if(ok){if(inp)try{localStorage.setItem(KEY+"_api",API_URL)}catch(e){}}else{if(inp)API_URL="";const M={pin:"PIN salah. Samakan dengan baris const PIN di Code.gs (huruf besar/kecil berpengaruh) dan buat Deployment versi baru jika PIN baru diubah",html:"Server membalas halaman login/error. Pastikan Deployment: Yang memiliki akses = Siapa saja, dan URL berakhiran /exec",net:"Server tidak terjangkau. Cek internet dan URL/ID deployment"};toast(M[LASTERR]||M.net,9000)}};
+ if(ok){if(inp)try{localStorage.setItem(KEY+"_api",API_URL)}catch(e){}}else{const U0=API_URL;if(inp)API_URL="";const M={app:"Terjadi kesalahan di aplikasi: "+LASTMSG,cors:"Google membalas, tetapi bukan dengan data. Kemungkinan: akses deployment belum Siapa saja, fungsi setup belum diizinkan, atau URL bukan URL deployment. Buka URL + ?action=ping di tab Penyamaran untuk melihat pesan aslinya",pin:"PIN salah. Samakan dengan baris const PIN di Code.gs (huruf besar/kecil berpengaruh) dan buat Deployment versi baru jika PIN baru diubah",html:"Server membalas halaman login/error. Pastikan Deployment: Yang memiliki akses = Siapa saja, dan URL berakhiran /exec",net:"Server tidak terjangkau. Cek internet dan URL/ID deployment"};let m=M[LASTERR]||M.net;if((LASTERR||"net")=="net"){try{await fetch(U0+"?action=ping",{mode:"no-cors"});m=M.cors}catch(e){}}toast(m,14000)}};
 $("bLoc").onclick=()=>startLocal();
 $("bK").onclick=async()=>{if(location.protocol=="file:")return toast("Unggah dulu ke GitHub Pages, baru link bisa dibagikan",5000);
  const m=API_URL.match(/\/s\/([^/]+)\/exec/),link=location.origin+location.pathname+"?s="+(m?m[1]:API_URL);
